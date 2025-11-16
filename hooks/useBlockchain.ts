@@ -1,6 +1,6 @@
-
 import { useState, useCallback, useEffect } from 'react';
 import type { Block, DocumentData } from '../types';
+import { supabase } from '../lib/supabaseClient';
 
 const DIFFICULTY = 4; // Number of leading zeros required for a valid hash
 
@@ -14,6 +14,7 @@ const sha256 = async (str: string): Promise<string> => {
 
 export const useBlockchain = () => {
     const [chain, setChain] = useState<Block[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
 
     const createBlock = useCallback(async (
         index: number,
@@ -21,8 +22,6 @@ export const useBlockchain = () => {
         previousHash: string
     ): Promise<Omit<Block, 'hash' | 'nonce'>> => {
         const timestamp = Date.now();
-        // In a real multi-transaction block, this would be the root of a Merkle Tree.
-        // For a single-data block, it's the hash of that data.
         const merkleRoot = await sha256(JSON.stringify(data));
         return { index, timestamp, data, previousHash, merkleRoot };
     }, []);
@@ -41,14 +40,24 @@ export const useBlockchain = () => {
         return { ...block, hash, nonce };
     }, []);
 
-    const getLatestBlock = useCallback(() => chain[chain.length - 1], [chain]);
-
     const addBlock = useCallback(async (data: DocumentData) => {
-        const latestBlock = getLatestBlock();
+        if (chain.length === 0) {
+            console.error("Chain is not initialized yet.");
+            return;
+        }
+        const latestBlock = chain[chain.length - 1];
         const newBlockData = await createBlock(latestBlock.index + 1, data, latestBlock.hash);
         const newBlock = await mineBlock(newBlockData);
+
+        const { error } = await supabase.from('blocks').insert([newBlock]);
+        if (error) {
+            console.error('Error saving block to database:', error);
+            // Optionally, handle the UI feedback for the error
+            throw error;
+        }
+
         setChain(prevChain => [...prevChain, newBlock]);
-    }, [getLatestBlock, createBlock, mineBlock]);
+    }, [chain, createBlock, mineBlock]);
 
     const isChainValid = useCallback(async (): Promise<boolean> => {
         for (let i = 1; i < chain.length; i++) {
@@ -71,27 +80,51 @@ export const useBlockchain = () => {
         return true;
     }, [chain]);
 
-    // Create Genesis Block on initial mount
+    // Fetch chain from Supabase or create Genesis Block on initial mount
     useEffect(() => {
-        const createGenesisBlock = async () => {
-            const genesisData: DocumentData = {
-                documentId: 'GENESIS-000',
-                documentType: 'System',
-                issuer: 'VeriChain Network',
-                owner: 'System',
-                origin: 'N/A',
-                destination: 'N/A',
-                contents: 'Genesis Block',
-                issueDate: new Date(0).toISOString()
-            };
-            const blockData = await createBlock(0, genesisData, "0");
-            const genesisBlock = await mineBlock(blockData);
-            setChain([genesisBlock]);
+        const fetchChain = async () => {
+            setIsLoading(true);
+            const { data: blocks, error } = await supabase
+                .from('blocks')
+                .select('*')
+                .order('index', { ascending: true });
+
+            if (error) {
+                console.error("Error fetching chain from database", error);
+                setIsLoading(false);
+                return;
+            }
+
+            if (blocks && blocks.length > 0) {
+                setChain(blocks);
+            } else {
+                // No blocks found, create and save the Genesis block
+                const genesisData: DocumentData = {
+                    documentId: 'GENESIS-000',
+                    documentType: 'System',
+                    issuer: 'VeriChain Network',
+                    owner: 'System',
+                    origin: 'N/A',
+                    destination: 'N/A',
+                    contents: 'Genesis Block',
+                    issueDate: new Date(0).toISOString()
+                };
+                const blockData = await createBlock(0, genesisData, "0");
+                const genesisBlock = await mineBlock(blockData);
+                
+                const { error: insertError } = await supabase.from('blocks').insert([genesisBlock]);
+                if (insertError) {
+                    console.error("Could not create Genesis block in DB", insertError);
+                } else {
+                    setChain([genesisBlock]);
+                }
+            }
+            setIsLoading(false);
         };
         
-        createGenesisBlock();
+        fetchChain();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []); // Run only once
 
-    return { chain, addBlock, isChainValid: () => isChainValid() };
+    return { chain, addBlock, isChainValid, isLoadingChain: isLoading };
 };

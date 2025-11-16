@@ -1,12 +1,20 @@
 
 import React, { useState } from 'react';
+import type { DocumentData } from '../types';
 
 interface NewDocumentFormProps {
-    onIssue: (prompt: string) => void;
+    onIssue: (data: Omit<DocumentData, 'documentId' | 'issueDate'>) => void;
     isLoading: boolean;
-    isMining: boolean;
-    isGenerating: boolean;
 }
+
+const initialFormData: Omit<DocumentData, 'documentId' | 'issueDate'> = {
+    documentType: '',
+    issuer: '',
+    owner: '',
+    origin: '',
+    destination: '',
+    contents: '',
+};
 
 const LoadingSpinner: React.FC = () => (
     <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -15,21 +23,40 @@ const LoadingSpinner: React.FC = () => (
     </svg>
 );
 
+const FormInput: React.FC<{ id: string, label: string, value: string, onChange: (e: React.ChangeEvent<HTMLInputElement>) => void, disabled: boolean }> = ({ id, label, value, onChange, disabled }) => (
+    <div>
+        <label htmlFor={id} className="block text-sm font-medium text-gray-300 mb-1">{label}</label>
+        <input
+            type="text"
+            id={id}
+            name={id}
+            value={value}
+            onChange={onChange}
+            className="w-full bg-slate-700 border border-slate-600 rounded-md shadow-sm p-2 focus:ring-brand-accent focus:border-brand-accent text-gray-200"
+            disabled={disabled}
+            required
+        />
+    </div>
+);
 
-export const NewDocumentForm: React.FC<NewDocumentFormProps> = ({ onIssue, isLoading, isMining, isGenerating }) => {
-    const [prompt, setPrompt] = useState('');
+
+export const NewDocumentForm: React.FC<NewDocumentFormProps> = ({ onIssue, isLoading }) => {
+    const [formData, setFormData] = useState(initialFormData);
+
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (prompt.trim()) {
-            onIssue(prompt);
-            setPrompt('');
-        }
+        onIssue(formData);
+        setFormData(initialFormData);
     };
     
-    let buttonText = 'Issue & Mine Document';
-    if(isGenerating) buttonText = 'Generating Data...';
-    if(isMining) buttonText = 'Mining Block...';
+    // Fix: Add a type guard to ensure the value is a string before calling trim().
+    // This resolves the error "Property 'trim' does not exist on type 'unknown'".
+    const isFormIncomplete = Object.values(formData).some(value => typeof value === 'string' && value.trim() === '');
 
     return (
         <div className="bg-slate-800/50 rounded-lg shadow-md p-6 border border-slate-700">
@@ -38,27 +65,34 @@ export const NewDocumentForm: React.FC<NewDocumentFormProps> = ({ onIssue, isLoa
                 Issue New Document
             </h2>
             <form onSubmit={handleSubmit} className="space-y-4">
+                <FormInput id="documentType" label="Document Type" value={formData.documentType} onChange={handleChange} disabled={isLoading} />
+                <FormInput id="issuer" label="Issuer" value={formData.issuer} onChange={handleChange} disabled={isLoading} />
+                <FormInput id="owner" label="Owner" value={formData.owner} onChange={handleChange} disabled={isLoading} />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <FormInput id="origin" label="Origin" value={formData.origin} onChange={handleChange} disabled={isLoading} />
+                    <FormInput id="destination" label="Destination" value={formData.destination} onChange={handleChange} disabled={isLoading} />
+                </div>
                 <div>
-                    <label htmlFor="prompt" className="block text-sm font-medium text-gray-300 mb-1">
-                        Document Details Prompt
-                    </label>
+                    <label htmlFor="contents" className="block text-sm font-medium text-gray-300 mb-1">Contents</label>
                     <textarea
-                        id="prompt"
+                        id="contents"
+                        name="contents"
                         rows={3}
-                        value={prompt}
-                        onChange={(e) => setPrompt(e.target.value)}
-                        placeholder="e.g., 'A container of avocados from Mexico to Canada'"
+                        value={formData.contents}
+                        onChange={handleChange}
                         className="w-full bg-slate-700 border border-slate-600 rounded-md shadow-sm p-2 focus:ring-brand-accent focus:border-brand-accent text-gray-200"
                         disabled={isLoading}
+                        required
                     />
                 </div>
+
                 <button
                     type="submit"
-                    disabled={isLoading || !prompt.trim()}
+                    disabled={isLoading || isFormIncomplete}
                     className="w-full flex justify-center items-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:bg-slate-500 disabled:cursor-not-allowed transition-colors"
                 >
                     {isLoading && <LoadingSpinner />}
-                    {buttonText}
+                    {isLoading ? 'Mining Block...' : 'Issue & Mine Document'}
                 </button>
             </form>
         </div>

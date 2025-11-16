@@ -1,4 +1,3 @@
-
 import React from 'react';
 import type { Block } from '../types';
 
@@ -43,7 +42,7 @@ const ChainLink: React.FC = () => (
     </div>
 );
 
-export const BlockchainVisualizer: React.FC<{ chain: Block[] }> = ({ chain }) => {
+export const BlockchainVisualizer: React.FC<{ chain: Block[], isLoading: boolean }> = ({ chain, isLoading }) => {
     return (
         <div className="bg-slate-800/50 rounded-lg shadow-md p-6 border border-slate-700">
             <h2 className="text-lg font-semibold text-brand-accent mb-4 flex items-center">
@@ -51,14 +50,18 @@ export const BlockchainVisualizer: React.FC<{ chain: Block[] }> = ({ chain }) =>
                 Live Blockchain Ledger
             </h2>
             <div className="h-[75vh] overflow-y-auto pr-4">
-                 <div className="space-y-2">
-                    {chain.slice().reverse().map((block, index, arr) => (
-                         <React.Fragment key={block.hash}>
-                            <BlockCard block={block} isGenesis={block.index === 0} />
-                            {index < arr.length - 1 && <ChainLink />}
-                        </React.Fragment>
-                    ))}
-                </div>
+                {isLoading ? (
+                    <p className="text-center text-gray-400">Fetching chain from database...</p>
+                ) : (
+                    <div className="space-y-2">
+                        {chain.slice().reverse().map((block, index, arr) => (
+                            <React.Fragment key={block.hash}>
+                                <BlockCard block={block} isGenesis={block.index === 0} />
+                                {index < arr.length - 1 && <ChainLink />}
+                            </React.Fragment>
+                        ))}
+                    </div>
+                )}
             </div>
         </div>
     );
