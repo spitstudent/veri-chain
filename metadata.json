@@ -1,0 +1,5 @@
+{
+  "name": "VeriChain Customs Validator",
+  "description": "A secure, blockchain-powered app for customs officials to streamline document validation at ports of entry and exit. Features include document issuance via AI, proof-of-work mining, instant blockchain verification of authenticity, detailed document history, and a log of successful validations.",
+  "requestFramePermissions": []
+}
